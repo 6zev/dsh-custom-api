@@ -1,6 +1,6 @@
 {
   "name": "dsh-custom-api",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "DeepSeek Harness plugin: model discovery, runtime capability metadata (context, vision, reasoning) for custom API gateways",
   "type": "module",
   "engines": {
