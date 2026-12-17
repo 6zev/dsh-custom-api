@@ -113,12 +113,13 @@ test('failed refresh is floored and keeps existing data', async () => {
   const fetchImpl = async () => { attempts++; throw new Error('network down'); };
   const { store } = tempStore(fetchImpl, () => now);
   assert.equal(store.refreshIfDue('start'), true);
-  await store.refreshing;
+  await assert.rejects(store.refreshing, /network down/);
   assert.equal(attempts, 1);
+  assert.equal(store.info().lastError, 'network down');
   assert.equal(store.refreshIfDue('start'), false);
   now += ATTEMPT_FLOOR_MS;
   assert.equal(store.refreshIfDue('start'), true);
-  await store.refreshing;
+  await assert.rejects(store.refreshing, /network down/);
   assert.equal(attempts, 2);
   assert.deepEqual(store.entries(), []);
 });
@@ -135,4 +136,30 @@ test('in-flight refresh is deduplicated', async () => {
   });
   await store.refreshing;
   assert.equal(store.entries().length, 3);
+});
+
+test('auto-refresh toggle gates background refresh; refreshNow forces and reports info', async () => {
+  let attempts = 0;
+  const fetchImpl = async () => {
+    attempts++;
+    return {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => null }, json: async () => raw,
+    };
+  };
+  const { store } = tempStore(fetchImpl, () => 1_700_000_000_000);
+  store.setAutoRefresh(false);
+  assert.equal(store.refreshIfDue('start'), false);
+  assert.equal(store.refreshIfDue('daily'), false);
+  assert.equal(attempts, 0);
+  const info = await store.refreshNow();
+  assert.equal(attempts, 1);
+  assert.equal(info.autoRefresh, false);
+  assert.equal(info.count, 3);
+  assert.equal(info.refreshing, false);
+  assert.ok(info.updatedAt);
+  assert.ok(info.lastSuccessAt);
+  assert.equal(info.lastError, undefined);
+  store.setAutoRefresh(true);
+  assert.equal(store.info().autoRefresh, true);
 });
