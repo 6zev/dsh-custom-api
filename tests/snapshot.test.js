@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  flattenModelsDev, parseSnapshotDocument, SnapshotStore,
+  flattenModelsDev, parseSnapshotDocument, SnapshotStore, SNAPSHOT_SCHEMA_VERSION,
   startDue, dailyDue, START_FLOOR_MS, STALE_MS, ATTEMPT_FLOOR_MS,
 } from '../lib/snapshot.js';
 
@@ -31,6 +31,8 @@ test('flatten preserves duplicate ids across providers and flags non-chat', () =
   assert.equal(flat.count, 3);
   assert.equal(flat.providers, 2);
   assert.equal(flat.etag, 'etag-1');
+  assert.equal(flat.schemaVersion, SNAPSHOT_SCHEMA_VERSION);
+  assert.equal(parseSnapshotDocument(flat).needsUpgrade, false);
   const { entries } = parseSnapshotDocument(flat);
   const gpt5 = entries.filter((e) => e.bare === 'gpt-5');
   assert.equal(gpt5.length, 2);
@@ -51,6 +53,9 @@ test('parse tolerates raw api.json and pgjh-shaped flattened snapshot', () => {
   };
   const parsed = parseSnapshotDocument(pgjhShape);
   assert.equal(parsed.etag, 'abc');
+  // No schemaVersion: readable, but flagged so its ETag cannot 304-preserve
+  // rows that predate reasoningLevels.
+  assert.equal(parsed.needsUpgrade, true);
   assert.equal(parsed.entries[0].contextWindow, 400000);
   assert.equal(parsed.entries[0].source, 'models.dev');
 });
@@ -162,4 +167,61 @@ test('auto-refresh toggle gates background refresh; refreshNow forces and report
   assert.equal(info.lastError, undefined);
   store.setAutoRefresh(true);
   assert.equal(store.info().autoRefresh, true);
+});
+
+test('legacy-schema snapshot refreshes unconditionally and rewrites at current schema', async () => {
+  // Regression: a snapshot written before reasoningLevels existed carries an
+  // ETag for the same upstream document, so a conditional refresh gets 304
+  // and the rows never gain reasoningLevels (deepseek-v4-flash stayed
+  // off/high/max, missing low, after "Refresh metadata").
+  const legacy = {
+    fetchedAt: new Date().toISOString(), source: 'https://models.dev/api.json',
+    etag: 'etag-legacy', providers: 1, count: 1,
+    models: {
+      'deepseek-v4-flash': { provider: 'deepseek', reasoning: true },
+    },
+  };
+  const upstream = {
+    deepseek: {
+      models: {
+        'deepseek-v4-flash': {
+          reasoning: true,
+          reasoning_options: [
+            { type: 'toggle' },
+            { type: 'effort', values: ['low', 'high', 'max'] },
+          ],
+        },
+      },
+    },
+  };
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push(options?.headers?.['if-none-match']);
+    if (options?.headers?.['if-none-match']) {
+      return { ok: false, status: 304, statusText: 'Not Modified', headers: { get: () => null } };
+    }
+    return {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: (name) => (name === 'etag' ? 'etag-current' : null) },
+      json: async () => upstream,
+    };
+  };
+  const { file, store } = tempStore(fetchImpl, () => Date.now());
+  fs.writeFileSync(file, JSON.stringify(legacy));
+
+  // Fresh file, but legacy schema is due on start regardless of age.
+  assert.equal(store.refreshIfDue('start'), true);
+  await store.refreshing;
+
+  assert.deepEqual(calls, [undefined]); // no conditional request was sent
+  const rewritten = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(rewritten.schemaVersion, SNAPSHOT_SCHEMA_VERSION);
+  assert.equal(rewritten.etag, 'etag-current');
+  assert.deepEqual(
+    rewritten.models['deepseek-v4-flash'].reasoningLevels,
+    ['off', 'low', 'high', 'max'],
+  );
+  assert.deepEqual(store.entries()[0].reasoningLevels, ['off', 'low', 'high', 'max']);
+  // Upgraded file is fresh and current: start refresh is floored again.
+  assert.equal(store.refreshIfDue('start'), false);
 });
