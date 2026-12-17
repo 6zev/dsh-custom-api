@@ -47,6 +47,7 @@ Chỉ bỏ tiền tố channel (phần trước dấu `/` cuối), rồi khớp 
 ### An toàn wire-level
 
 - Level map mượn từ catalog: `off` được gửi thành `none`; `off: null` được giữ nguyên (nghĩa là không gửi field). Mức nào catalog ghi không hỗ trợ thì không bị ép sang mức kề.
+- `reasoningEfforts` ghi vào config luôn ở dạng DSH chấp nhận: mức không hỗ trợ bị **bỏ hẳn** khỏi dict (chỉ `off` mới được để `null`), vì DSH từ chối cả provider nếu một model có mức `null`/rỗng ngoài `off`. Entry cũ đã lỡ chứa mức `null` (bản plugin trước ghi theo shape pi-ai) tự lành ở lần refresh/discover/enhance tiếp theo, và báo cáo đếm số model đã sửa (`sanitizedCount`). Một model không hợp lệ không còn làm hỏng cả provider.
 - Khi runtime bật reasoning cho model khai tay, system prompt được giữ ở `role: "system"` (`compat.supportsDeveloperRole: false`) trừ khi bạn tự khai `compat` — tránh gateway trả 400 vì chỉ quen `system`.
 
 ### Cache models.dev
