@@ -31,11 +31,11 @@ dsh plugin --profile web add github:6zev/dsh-custom-api
 
 Mỗi trường (context, output, vision, reasoning, tool call) được phân giải độc lập theo thứ tự:
 
-1. **Khai báo của bạn** trong config — thắng tuyệt đối, kể cả `reasoningEfforts: false` và `input: ["text"]`. Plugin không bao giờ ghi đè các trường này; nếu không đọc được khai báo (settings service lỗi), runtime enrichment tự tắt và ghi log lý do thay vì đoán.
+1. **Khai báo của bạn** trong config — thắng tuyệt đối, kể cả `reasoningEfforts: false` và `input: ["text"]`. Plugin không bao giờ ghi đè các trường này (kể cả `reasoningEfforts` do chính plugin ghi ở lần discovery trước — muốn nhận thang mức mới từ catalog/models.dev thì xoá trường đó một lần rồi refresh); nếu không đọc được khai báo (settings service lỗi), runtime enrichment tự tắt và ghi log lý do thay vì đoán.
 2. **Metadata từ chính API endpoint** (`/models`): `context_length`, `modalities`, `architecture.modality` (chỉ phía input tính cho vision), `supported_parameters`, `reasoning_options`, cờ boolean tường minh kể cả `false`…
 3. **Catalog chính hãng đi kèm DSH**: route chính thức của từng hãng trong catalog pi-ai (có `thinkingLevelMap` thật) và catalog route DeepSeek chính thức (`deepseek-official`).
-4. **Aggregator** `opencode` / `opencode-go` (xếp sau catalog thật vì là bản mirror; riêng họ Hy/Hunyuan không có route hãng nên aggregator là đại diện).
-5. **[Models.dev](https://models.dev/) snapshot**: xếp hạng hàng của chính hãng → id trùng đúng tên → bản mirror → model non-chat xếp cuối. Trùng id giữa các provider đều được giữ lại để xếp hạng.
+4. **Hàng chính hãng trên [Models.dev](https://models.dev/)**: hàng của chính hãng sản xuất model (ví dụ provider `deepseek` cho `deepseek-v4-flash`) thắng các route còn lại, kể cả aggregator — vì aggregator remap level theo route của họ (OpenRouter ghi `deepseek-v4-flash` là off/high/xhigh, mất `low`/`max` của hãng). Snapshot đọc cả `reasoning_options` của models.dev: `toggle` → mức `off`, `effort values` → các mức tương ứng (`none` → `off`), nên thang mức của hãng được dùng nguyên vẹn; `/model-info` báo nguồn này là `models.dev (hàng chính hãng)`.
+5. **Route pi-ai còn lại và aggregator** (`openrouter`, `vercel-ai-gateway`, `opencode`, `opencode-go`… — metadata của route đó, không phải của model; riêng họ Hy/Hunyuan không có route hãng nên `opencode-go` là đại diện), rồi các hàng models.dev còn lại: id trùng đúng tên → bản mirror → model non-chat xếp cuối. Trùng id giữa các provider đều được giữ lại để xếp hạng.
 6. **Vendor reasoning ladder**: chỉ dùng cho thang mức suy nghĩ khi đã biết model có reasoning nhưng không nguồn nào cho level map; nguồn này luôn được báo rõ là `vendor-ladder`.
 
 ### Khớp tên model
@@ -47,11 +47,12 @@ Chỉ bỏ tiền tố channel (phần trước dấu `/` cuối), rồi khớp 
 ### An toàn wire-level
 
 - Level map mượn từ catalog: `off` được gửi thành `none`; `off: null` được giữ nguyên (nghĩa là không gửi field). Mức nào catalog ghi không hỗ trợ thì không bị ép sang mức kề.
+- `reasoningEfforts` ghi vào config luôn ở dạng DSH chấp nhận: mức không hỗ trợ bị **bỏ hẳn** khỏi dict (chỉ `off` mới được để `null`), vì DSH từ chối cả provider nếu một model có mức `null`/rỗng ngoài `off`. Entry cũ đã lỡ chứa mức `null` (bản plugin trước ghi theo shape pi-ai) tự lành ở lần refresh/discover/enhance tiếp theo, và báo cáo đếm số model đã sửa (`sanitizedCount`). Một model không hợp lệ không còn làm hỏng cả provider.
 - Khi runtime bật reasoning cho model khai tay, system prompt được giữ ở `role: "system"` (`compat.supportsDeveloperRole: false`) trừ khi bạn tự khai `compat` — tránh gateway trả 400 vì chỉ quen `system`.
 
 ### Cache models.dev
 
-Snapshot gọn lưu tại `$DSH_HOME/models-dev-snapshot.json` (đổi bằng `DSH_CUSTOM_API_SNAPSHOT`), dùng chung mọi profile, cập nhật plugin không làm mất. Refresh lúc khởi động (sàn 15 phút), kiểm tra mỗi giờ với ngưỡng cũ 24 giờ, revalidate bằng ETag (304 thì không tải lại), ghi atomic, lỗi mạng có sàn retry 5 phút. File snapshot do plugin khác ghi cùng shape, hoặc cache raw `api.json` cũ, đều đọc được. Tự refresh models.dev mặc định **bật** và tắt được trong tab Settings → Custom API; tắt vẫn bấm **Refresh metadata models.dev** thủ công được.
+Snapshot gọn lưu tại `$DSH_HOME/models-dev-snapshot.json` (đổi bằng `DSH_CUSTOM_API_SNAPSHOT`), dùng chung mọi profile, cập nhật plugin không làm mất; mỗi hàng giữ cả thang mức suy nghĩ rút gọn từ `reasoning_options` (snapshot cũ chưa có trường này vẫn đọc được, chỉ là chưa có level map từ models.dev cho tới lần refresh kế tiếp). Refresh lúc khởi động (sàn 15 phút), kiểm tra mỗi giờ với ngưỡng cũ 24 giờ, revalidate bằng ETag (304 thì không tải lại), ghi atomic, lỗi mạng có sàn retry 5 phút. File snapshot do plugin khác ghi cùng shape, hoặc cache raw `api.json` cũ, đều đọc được. Tự refresh models.dev mặc định **bật** và tắt được trong tab Settings → Custom API; tắt vẫn bấm **Refresh metadata models.dev** thủ công được.
 
 Plugin **không còn tự ghi config lúc khởi động**. Runtime enrichment bổ sung tại chỗ; muốn ghi cố định vào config thì dùng tool `enhance_existing_providers` (chỉ điền trường còn trống, báo trường đã đổi và trường bị bỏ qua vì bạn đã khai).
 

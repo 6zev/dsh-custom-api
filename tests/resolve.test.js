@@ -71,15 +71,22 @@ test('reasoning_options levels become the level map', () => {
   assert.equal(cap.hasThinking, true);
   assert.equal(cap.sources.reasoningSource, 'api');
   assert.equal(cap.modelEntry.reasoningEfforts.low, 'low');
-  assert.equal(cap.modelEntry.reasoningEfforts.medium, null);
+  // Config shape: unsupported levels omitted (DSH rejects null levels
+  // other than off); the full runtime map keeps explicit nulls.
+  assert.equal(cap.modelEntry.reasoningEfforts.medium, undefined);
+  // off is the one level that may stay null in config.
   assert.equal(cap.modelEntry.reasoningEfforts.off, null);
+  assert.equal(cap.thinkingLevelMap.medium, null);
+  assert.equal(cap.thinkingLevelMap.off, null);
 });
 
-test('borrowed map: off -> none, off:null preserved, null levels not forced', () => {
+test('borrowed map: off -> none, off:null preserved, null levels omitted from config', () => {
   const cap = resolveCapabilities({ id: 'gw/claude-sonnet-4-5' }, { index: catalogIndex() });
   assert.equal(cap.modelEntry.reasoningEfforts.off, 'none');
-  assert.equal(cap.modelEntry.reasoningEfforts.minimal, null);
-  assert.equal(cap.modelEntry.reasoningEfforts.xhigh, null);
+  assert.equal(cap.modelEntry.reasoningEfforts.minimal, undefined);
+  assert.equal(cap.modelEntry.reasoningEfforts.xhigh, undefined);
+  assert.equal(cap.thinkingLevelMap.minimal, null);
+  assert.equal(cap.thinkingLevelMap.xhigh, null);
   assert.equal(cap.sources.reasoningSource, 'pi-ai-catalog');
   assert.equal(cap.sources.match.route, 'anthropic');
   assert.equal(cap.sources.match.matchType, 'exact');
@@ -131,6 +138,10 @@ test('enrichResolvedModel patches context/max/input/reasoning + developer role',
   assert.deepEqual(enriched.input, ['text', 'image']);
   assert.equal(enriched.reasoning, true);
   assert.equal(enriched.thinkingLevelMap.off, 'none');
+  // Runtime map keeps explicit nulls; absent base levels would read
+  // as "supported" in pi-ai.
+  assert.equal(enriched.thinkingLevelMap.minimal, null);
+  assert.equal(enriched.thinkingLevelMap.xhigh, null);
   assert.equal(enriched.compat.supportsDeveloperRole, false);
   // Original untouched.
   assert.equal(model.contextWindow, 262144);
