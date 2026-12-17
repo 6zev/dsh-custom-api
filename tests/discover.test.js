@@ -306,13 +306,9 @@ function fakeContext({ providers, credentials }) {
     },
     tools: {
       register: (tool) => tools.set(tool.name, tool),
-      execute: async ({ name, arguments: args }) => {
-        try {
-          return { isError: false, value: await tools.get(name).execute(args) };
-        } catch (err) {
-          return { isError: true, error: err };
-        }
-      },
+      // DSH's real execute() is a batch executor; commands must never
+      // call it (single-call shape throws ToolBatchExecutionError).
+      execute: async () => { throw new Error('Tool batch execution failed'); },
     },
     commands: { register: (command) => commands.set(command.name, command) },
   };

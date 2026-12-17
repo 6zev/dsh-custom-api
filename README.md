@@ -8,7 +8,7 @@ Plugin mở rộng cho **DeepSeek Harness (DSH)** dành cho custom gateway:
 
 - 🔎 **Discovery**: quét `/models` của endpoint, đọc metadata API trả về, lọc model non-chat (embedding, rerank, TTS, OCR, video, sinh ảnh…), ghi provider vào DSH kèm Vision/Thinking/Tool Calling/context đã phân giải, và báo **nguồn khớp** của từng model.
 - 🧩 **Runtime enrichment**: model khai tay trong Settings (chỉ có id) được bổ sung context window, output cap, vision và reasoning levels ngay lúc chạy, không ghi đè config của bạn.
-- 🛠️ Tool `discover_custom_models` / `enhance_existing_providers` và slash command `/discover-models`, `/enhance-models`.
+- 🛠️ Tool `discover_custom_models` / `enhance_existing_providers` và slash command `/discover-models`, `/enhance-models`, `/custom-api-status`, `/refresh-metadata`, `/model-info`.
 - 🔄 **Refresh nền tuỳ chọn** kèm tab **Settings → Custom API**: bật/tắt, chu kỳ, refresh khi khởi động, trạng thái từng provider và nút refresh ngay.
 
 Thiết kế lớp runtime (khớp tên theo tầng, khai báo người dùng thắng, snapshot models.dev) được tham khảo và viết lại từ [pgjh/dsh-model-metadata](https://github.com/pgjh/dsh-model-metadata) (MIT). Vendor reasoning ladder tham khảo [dsh-dc-ai-api](https://github.com/dabeecao/dsh-dc-ai-api).
@@ -63,11 +63,28 @@ Plugin **không còn tự ghi config lúc khởi động**. Runtime enrichment b
 
 Discovery chạy khi bạn gọi lệnh/tool, bấm refresh trong tab Settings, hoặc theo chu kỳ nếu bạn bật refresh nền. Provider đã cấu hình trong DSH thì không cần nhập lại baseURL/apiKey — plugin dùng baseURL/api/headers đã cấu hình và tự resolve credential (`apiKeyEnv` qua credentials service hoặc biến môi trường, hoặc credential đã lưu cho provider đó). Key chỉ nằm trong bộ nhớ lúc fetch, không ghi log/kết quả.
 
+| Lệnh | Cú pháp | Tác dụng |
+| --- | --- | --- |
+| `/discover-models` | `[providerId]` hoặc `<baseURL> [apiKey] [providerId]` | Discovery mọi provider đã cấu hình, một provider, hoặc endpoint ad-hoc chưa cấu hình |
+| `/enhance-models` | `[providerId]` | Điền metadata còn thiếu vào config (chỉ chỗ trống), báo tóm tắt từng provider |
+| `/custom-api-status` | — | Trạng thái refresh nền (bật/tắt, chu kỳ, lần chạy gần nhất/tới, từng provider), snapshot models.dev, số provider đã cấu hình |
+| `/refresh-metadata` | — | Refresh snapshot metadata models.dev ngay |
+| `/model-info` | `<modelId> [providerId]` | Metadata đã phân giải của một model: context/output/input/reasoning kèm **nguồn từng trường** và route khớp catalog |
+
 ```text
 /discover-models                  # mọi provider đã cấu hình
 /discover-models my-provider      # chỉ provider có id này
-/enhance-models
+/enhance-models                   # điền metadata còn thiếu, mọi provider
+/enhance-models my-provider       # chỉ provider này
+/custom-api-status
+/refresh-metadata
+/model-info claude-sonnet-4-5
+/model-info channel/model-x my-provider
 ```
+
+`/model-info` ưu tiên model trong cấu hình provider (trường bạn khai tay thắng và được báo nguồn `declared`); model chưa có trong cấu hình sẽ được phân giải theo tên trần từ catalog/models.dev và nói rõ điều đó. Model id chứa dấu `/` vẫn dùng được: token cuối chỉ tính là `providerId` khi trùng đúng id provider đã cấu hình. Không khớp catalog nào thì lệnh báo vài model gần giống để tham khảo.
+
+Input của `/discover-models` **không được ghi vào session log** (`recordInput: false`) vì cú pháp cũ có thể chứa apiKey.
 
 Provider chưa có baseURL hoặc giao thức không có model listing đọc được sẽ bị bỏ qua kèm lý do; một provider lỗi không chặn các provider còn lại. Kết quả báo từng provider: số chat model, model thêm/bớt, non-chat bị loại. Chỉ danh sách `models` được cập nhật — các trường provider khác (api, baseURL, apiKeyEnv, headers, compat, defaults, modelOverrides…) giữ nguyên, trường model bạn khai tay cũng vậy. Endpoint lỗi hoặc không trả chat model nào thì không ghi đè danh sách hiện có.
 
