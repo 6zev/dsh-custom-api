@@ -91,7 +91,7 @@ test('models.dev ranking: vendor > exact bare > mirror > non-chat', () => {
   assert.equal(matchCandidates(nonChat, 'gw/gpt-5')[0].candidate.contextWindow, 333);
 });
 
-test('bundled catalog beats aggregator beats models.dev; family route first', () => {
+test('family route first, vendor models.dev beats aggregators', () => {
   const index = buildIndex([
     candidate({ id: 'claude-sonnet-4-5', provider: 'anthropic', route: 'models.dev:anthropic', contextWindow: 1 }),
     piAi({ id: 'claude-sonnet-4-5', route: 'opencode', provider: 'opencode', routeOrder: 5, contextWindow: 2 }),
@@ -99,7 +99,9 @@ test('bundled catalog beats aggregator beats models.dev; family route first', ()
     piAi({ id: 'claude-sonnet-4-5', route: 'anthropic', provider: 'anthropic', routeOrder: 9, contextWindow: 4 }),
   ]);
   const ranked = matchCandidates(index, 'gw/claude-sonnet-4-5');
-  assert.deepEqual(ranked.map((m) => m.candidate.contextWindow), [4, 3, 2, 1]);
+  // Anthropic pi-ai route, then Anthropic's own models.dev row, then
+  // aggregator remaps (openrouter before opencode by route order).
+  assert.deepEqual(ranked.map((m) => m.candidate.contextWindow), [4, 1, 3, 2]);
 });
 
 test('nearby suggestions on no-match are distinct same-family models', () => {
