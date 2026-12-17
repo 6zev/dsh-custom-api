@@ -60,10 +60,23 @@ Plugin **không còn tự ghi config lúc khởi động**. Runtime enrichment b
 
 ### Slash command trong chat
 
+Discovery chạy **thủ công** khi bạn gọi lệnh/tool (chưa tự refresh nền danh sách model). Provider đã cấu hình trong DSH thì không cần nhập lại baseURL/apiKey — plugin dùng baseURL/api/headers đã cấu hình và tự resolve credential (`apiKeyEnv` qua credentials service hoặc biến môi trường, hoặc credential đã lưu cho provider đó). Key chỉ nằm trong bộ nhớ lúc fetch, không ghi log/kết quả.
+
 ```text
-/discover-models https://api.your-relay.com/v1 sk-xxxx my-provider
+/discover-models                  # mọi provider đã cấu hình
+/discover-models my-provider      # chỉ provider có id này
 /enhance-models
 ```
+
+Provider chưa có baseURL hoặc giao thức không có model listing đọc được sẽ bị bỏ qua kèm lý do; một provider lỗi không chặn các provider còn lại. Kết quả báo từng provider: số chat model, model thêm/bớt, non-chat bị loại. Chỉ danh sách `models` được cập nhật — các trường provider khác (api, baseURL, apiKeyEnv, headers, compat, defaults, modelOverrides…) giữ nguyên, trường model bạn khai tay cũng vậy. Endpoint lỗi hoặc không trả chat model nào thì không ghi đè danh sách hiện có.
+
+Cú pháp cũ cho endpoint chưa cấu hình trong DSH vẫn dùng được:
+
+```text
+/discover-models https://api.your-relay.com/v1 sk-xxxx my-provider
+```
+
+Tool `discover_custom_models` tương ứng: bỏ trống `baseURL` + `providerId` = mọi provider đã cấu hình; chỉ `providerId` = provider đó; có `baseURL` = quét ad-hoc như cũ.
 
 ### Web UI Settings
 
@@ -71,7 +84,7 @@ Vào **Settings → Models → Custom model API**, nhập URL và API Key, bấm
 
 ### Giao việc cho AI Agent
 
-> *"Quét endpoint https://dc-ai.dabeecao.org/v1 với API key … và lưu vào DSH giúp tôi"*
+> *"Discovery lại mọi provider đã cấu hình giúp tôi"* hoặc *"Quét endpoint https://dc-ai.dabeecao.org/v1 với API key … và lưu vào DSH giúp tôi"*
 
 ---
 
@@ -81,7 +94,7 @@ Vào **Settings → Models → Custom model API**, nhập URL và API Key, bấm
 npm test   # node:test, không cần cài thêm dependency
 ```
 
-Cấu trúc: `lib/names.js` (quy tắc tên + họ model), `lib/catalog.js` (index, khớp tên, xếp hạng nguồn), `lib/snapshot.js` (models.dev snapshot + refresh), `lib/resolve.js` (phân giải capability theo trường + runtime enrichment), `lib/index.js` (entry, adapter seam, tool/command).
+Cấu trúc: `lib/names.js` (quy tắc tên + họ model), `lib/catalog.js` (index, khớp tên, xếp hạng nguồn), `lib/snapshot.js` (models.dev snapshot + refresh), `lib/resolve.js` (phân giải capability theo trường + runtime enrichment), `lib/discover.js` (discovery provider đã cấu hình + ad-hoc, resolve credential), `lib/index.js` (entry, adapter seam, tool/command).
 
 ---
 
