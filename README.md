@@ -85,7 +85,7 @@ Discovery chạy khi bạn gọi lệnh/tool, bấm refresh trong tab Settings, 
 
 `/model-info` ưu tiên model trong cấu hình provider (trường bạn khai tay thắng và được báo nguồn `declared`); model chưa có trong cấu hình sẽ được phân giải theo tên trần từ catalog/models.dev và nói rõ điều đó. Model id chứa dấu `/` vẫn dùng được: token cuối chỉ tính là `providerId` khi trùng đúng id provider đã cấu hình. Không khớp catalog nào thì lệnh báo vài model gần giống để tham khảo.
 
-Input của `/discover-models` **không được ghi vào session log** (`recordInput: false`) vì cú pháp cũ có thể chứa apiKey.
+Input của `/discover-models` **không được ghi vào session log** (`recordInput: false`) vì cú pháp cũ có thể chứa apiKey. Với cú pháp ad-hoc kèm apiKey, key được lưu qua **credentials service** của DSH và cấu hình provider chỉ giữ credential ref trong `apiKeyEnv` (dùng lại ref cũ nếu provider đã có; không có credentials service thì báo lỗi rõ và không lưu provider, không bao giờ ghi raw key vào cấu hình).
 
 Provider chưa có baseURL hoặc giao thức không có model listing đọc được sẽ bị bỏ qua kèm lý do; một provider lỗi không chặn các provider còn lại. Kết quả báo từng provider: số chat model, model thêm/bớt, non-chat bị loại. Chỉ danh sách `models` được cập nhật — các trường provider khác (api, baseURL, apiKeyEnv, headers, compat, defaults, modelOverrides…) giữ nguyên, trường model bạn khai tay cũng vậy. Endpoint lỗi hoặc không trả chat model nào thì không ghi đè danh sách hiện có.
 
